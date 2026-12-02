@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Activity, ArrowDownRight, ArrowUpRight, Bell, CalendarDays, Check, ChevronRight,
-  CircleDollarSign, ClipboardList, Download, LayoutDashboard, LogOut, Menu, Plus,
+  Activity, ArrowDownRight, ArrowUpRight, Bell, CalendarDays, Check, ChevronRight, HelpCircle,
+  CircleDollarSign, ClipboardList, Download, Languages, LayoutDashboard, Link2, LogOut, Menu, Plus, MessageSquare, Star,
   Search, Settings, ShoppingBag, SlidersHorizontal, Sparkles, Store, TrendingUp,
-  UserRound, Wallet, X, BarChart3
+  UserRound, Wallet, X, BarChart3, Zap
 } from 'lucide-react'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis
 } from 'recharts'
+import { languageOptions, translate, type Language, type TranslationKey } from './i18n/translations'
 
-type Page = 'dashboard' | 'planner' | 'reverse-planner' | 'loans' | 'repayments' | 'sales' | 'calendar' | 'reports' | 'notifications' | 'profile' | 'admin'
+type Page = 'dashboard' | 'planner' | 'reverse-planner' | 'loans' | 'repayments' | 'sales' | 'calendar' | 'reports' | 'notifications' | 'profile' | 'admin' | 'feedback' | 'help'
 type LoanStatus = 'active' | 'completed' | 'overdue'
 type PaymentMethod = 'Cash' | 'UPI' | 'Bank Transfer' | 'Card' | 'Other'
 type Loan = { id: string; loanId: string; lender: string; principal: number; interest: number; total: number; start: string; due: string; frequency: string; duration: number; status: LoanStatus; notes: string }
@@ -20,9 +21,23 @@ type Notification = { id: string; title: string; message: string; type: 'success
 type Data = { loans: Loan[]; repayments: Repayment[]; sales: Sale[]; notifications: Notification[] }
 type VendorProfile = { name: string; business: string; type: string; phone: string; email: string; location: string }
 type AdminVendor = { id: string; profile: VendorProfile; data: Data }
+type FeedbackCategory = 'bug' | 'feature' | 'general'
+type VendorFeedback = { id: string; vendorName: string; businessType: string; rating: number; category: FeedbackCategory; comments: string; createdAt: string }
 
 const today = new Date()
-const APP_BUILD = '2026-09-24-no-digital-twin'
+const APP_BUILD = '2026-12-02-vendorsaathi-feedback'
+const getSavedLanguage = (): Language => {
+  const saved = localStorage.getItem('vendorsaathi_lang')
+  return saved === 'hi' || saved === 'kn' ? saved : 'en'
+}
+const readFeedback = (): VendorFeedback[] => {
+  try {
+    const stored = localStorage.getItem('vendorsaathi_feedback')
+    return stored ? JSON.parse(stored) as VendorFeedback[] : []
+  } catch {
+    return []
+  }
+}
 const iso = (date: Date) => date.toISOString().slice(0, 10)
 const dayOffset = (amount: number) => { const d = new Date(); d.setDate(d.getDate() + amount); return iso(d) }
 const demoData: Data = {
@@ -97,11 +112,18 @@ function effectiveLoanStatus(loan: Loan, repayments: Repayment[]): LoanStatus {
   return 'active'
 }
 
-const navItems: { id: Page; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'dashboard', label: 'Overview', icon: LayoutDashboard }, { id: 'loans', label: 'Microloans', icon: Wallet }, { id: 'repayments', label: 'Repayments', icon: ClipboardList }, { id: 'sales', label: 'Daily sales', icon: ShoppingBag },
-  { id: 'planner', label: 'Smart planner', icon: Sparkles }, { id: 'reverse-planner', label: 'Reverse loan planner', icon: TrendingUp },
-  { id: 'calendar', label: 'Repayment calendar', icon: CalendarDays }, { id: 'reports', label: 'Reports', icon: BarChart3 }
+const navItems: { id: Page; label: TranslationKey; icon: typeof LayoutDashboard }[] = [
+  { id: 'dashboard', label: 'overview', icon: LayoutDashboard }, { id: 'loans', label: 'microloans', icon: Wallet }, { id: 'repayments', label: 'repayments', icon: ClipboardList }, { id: 'sales', label: 'dailySales', icon: ShoppingBag },
+  { id: 'planner', label: 'smartPlanner', icon: Sparkles }, { id: 'reverse-planner', label: 'reversePlanner', icon: TrendingUp },
+  { id: 'calendar', label: 'calendar', icon: CalendarDays }, { id: 'reports', label: 'reports', icon: BarChart3 },
+  { id: 'help', label: 'helpAwareness', icon: HelpCircle }
 ]
+const pageFeatureHighlights: Partial<Record<Page, TranslationKey>> = {
+  loans: 'loansFeatureBadge',
+  sales: 'salesFeatureBadge',
+  planner: 'plannersFeatureBadge',
+  'reverse-planner': 'plannersFeatureBadge'
+}
 
 export default function App() {
   const [showIntro, setShowIntro] = useState(() => localStorage.getItem('microloan-intro-seen') !== 'true')
@@ -111,33 +133,39 @@ export default function App() {
   const [modal, setModal] = useState<'loan' | 'repayment' | 'sale' | null>(null)
   const [search, setSearch] = useState('')
   const [toast, setToast] = useState('')
+  const [language, setLanguage] = useState<Language>(getSavedLanguage)
+  const [feedback, setFeedback] = useState<VendorFeedback[]>(readFeedback)
   const [profile, setProfile] = useState({ name: 'Rahul Sharma', business: 'Rahul Fresh Fruits', type: 'Fruits & Vegetables', phone: '+91 98765 43210', email: 'rahul@example.com', location: 'Pune, Maharashtra' })
   useEffect(() => { localStorage.setItem('microloan-data', JSON.stringify(data)) }, [data])
+  useEffect(() => { localStorage.setItem('vendorsaathi_lang', language); document.documentElement.lang = language }, [language])
+  useEffect(() => { localStorage.setItem('vendorsaathi_feedback', JSON.stringify(feedback)) }, [feedback])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2800); return () => clearTimeout(t) }, [toast])
   const add = (key: 'loans' | 'repayments' | 'sales' | 'notifications', item: never) => setData(d => ({ ...d, [key]: [...d[key], item] }))
   const updateData = (next: Data) => setData(next)
   const unread = data.notifications.filter(n => !n.read).length
-  const titles: Partial<Record<Page, string>> = { dashboard: 'Good morning, Rahul', loans: 'Microloans', repayments: 'Repayments', sales: 'Daily sales', calendar: 'Repayment calendar', planner: 'Smart Repayment Planner', 'reverse-planner': 'Reverse Loan Planner' }
-  const title = titles[page] ?? page[0].toUpperCase() + page.slice(1)
-  if (showIntro) return <IntroPage onEnter={() => { localStorage.setItem('microloan-intro-seen', 'true'); setShowIntro(false) }} />
+  const tr = (key: TranslationKey) => translate(language, key)
+  const titles: Partial<Record<Page, TranslationKey>> = { dashboard: 'dashboardTitle', loans: 'microloans', repayments: 'repayments', sales: 'dailySales', calendar: 'calendar', planner: 'smartPlanner', 'reverse-planner': 'reversePlanner', admin: 'adminView', feedback: 'feedback', help: 'helpAwareness' }
+  const title = titles[page] ? tr(titles[page]!) : page[0].toUpperCase() + page.slice(1)
+  if (showIntro) return <IntroPage lang={language} onLanguageChange={setLanguage} onEnter={() => { localStorage.setItem('microloan-intro-seen', 'true'); setShowIntro(false) }} />
   return <div className="app-shell" data-build={APP_BUILD}>
     <aside className={cls('sidebar', sidebar && 'open')}>
-      <div className="brand"><div className="brand-mark"><Store size={19} /></div><div><strong>MicroLoan</strong><span>TRACKER</span></div><button className="icon-btn mobile-close" onClick={() => setSidebar(false)}><X size={18} /></button></div>
-      <div className="workspace-label">WORKSPACE</div>
-      <nav>{navItems.map(item => <button key={item.id} className={cls('nav-item', page === item.id && 'active')} onClick={() => { setPage(item.id); setSidebar(false) }}><item.icon size={18} /><span>{item.label}</span></button>)}</nav>
-      <div className="sidebar-divider" /><div className="workspace-label">ACCOUNT</div>
-      <button className={cls('nav-item', page === 'notifications' && 'active')} onClick={() => { setPage('notifications'); setSidebar(false) }}><Bell size={18} /><span>Notifications</span>{unread > 0 && <b className="notification-count">{unread}</b>}</button>
-      <button className={cls('nav-item', page === 'profile' && 'active')} onClick={() => { setPage('profile'); setSidebar(false) }}><UserRound size={18} /><span>Profile</span></button>
-      <button className={cls('nav-item', page === 'admin' && 'active')} onClick={() => { setPage('admin'); setSidebar(false) }}><Settings size={18} /><span>Admin view</span></button>
-      <div className="sidebar-bottom"><div className="user-mini"><div className="avatar">RS</div><div><strong>Rahul Sharma</strong><small>Vendor account</small></div><Settings size={16} /></div><button className="logout"><LogOut size={16} /> Sign out</button></div>
+      <div className="brand"><div className="brand-mark"><Store size={19} /></div><div><strong>VendorSaathi</strong><span>{tr('tagline')}</span></div><button className="icon-btn mobile-close" onClick={() => setSidebar(false)}><X size={18} /></button></div>
+      <div className="workspace-label">{tr('workspace')}</div>
+      <nav>{navItems.map(item => <button key={item.id} className={cls('nav-item', page === item.id && 'active')} onClick={() => { setPage(item.id); setSidebar(false) }}><item.icon size={18} /><span>{tr(item.label)}</span></button>)}</nav>
+      <div className="sidebar-divider" /><div className="workspace-label">{tr('account')}</div>
+      <button className={cls('nav-item', page === 'notifications' && 'active')} onClick={() => { setPage('notifications'); setSidebar(false) }}><Bell size={18} /><span>{tr('notifications')}</span>{unread > 0 && <b className="notification-count">{unread}</b>}</button>
+      <button className={cls('nav-item', page === 'profile' && 'active')} onClick={() => { setPage('profile'); setSidebar(false) }}><UserRound size={18} /><span>{tr('profile')}</span></button>
+      <button className={cls('nav-item', page === 'admin' && 'active')} onClick={() => { setPage('admin'); setSidebar(false) }}><Settings size={18} /><span>{tr('adminView')}</span></button>
+      <button className={cls('nav-item', page === 'feedback' && 'active')} onClick={() => { setPage('feedback'); setSidebar(false) }}><MessageSquare size={18} /><span>{tr('feedback')}</span></button>
+      <div className="sidebar-bottom"><div className="user-mini"><div className="avatar">RS</div><div><strong>{profile.name}</strong><small>{tr('profile')}</small></div><Settings size={16} /></div><button className="logout"><LogOut size={16} /> {tr('signOut')}</button></div>
     </aside>
     {sidebar && <div className="backdrop" onClick={() => setSidebar(false)} />}
     <main className="main">
-      <header className="topbar"><button className="icon-btn menu-btn" onClick={() => setSidebar(true)}><Menu size={21} /></button><div className="breadcrumb">Workspace <ChevronRight size={14} /> <span>{page === 'dashboard' ? 'Overview' : title}</span></div><div className="top-actions"><div className="search-wrap"><Search size={17} /><input aria-label="Search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search anything..." /></div><button className="icon-btn notification-button" onClick={() => setPage('notifications')}><Bell size={19} />{unread > 0 && <i />}</button><div className="avatar avatar-top">RS</div></div></header>
-      <div className="content"><div className="page-heading"><div><p className="eyebrow">{page === 'dashboard' ? 'YOUR DAILY MONEY WORKSPACE' : 'MICROLOAN TRACKER'}</p><h1>{title}</h1>{page === 'dashboard' && <p className="subtitle">Track your microloans, repayments, and daily sales in one place.</p>}</div>{page === 'dashboard' && <div className="heading-actions"><button className="button button-secondary" onClick={() => setModal('sale')}><Plus size={17} /> Record daily sale</button><button className="button button-primary" onClick={() => setModal('loan')}><Plus size={17} /> Add microloan</button></div>}</div>
-        {page === 'dashboard' && <Dashboard data={data} onNavigate={setPage} />}
+      <header className="topbar"><button className="icon-btn menu-btn" onClick={() => setSidebar(true)}><Menu size={21} /></button><div className="breadcrumb">{tr('workspace')} <ChevronRight size={14} /> <span>{tr(page === 'dashboard' ? 'overview' : page === 'feedback' ? 'feedback' : titles[page] ?? 'overview')}</span></div><div className="top-actions"><div className="search-wrap"><Search size={17} /><input aria-label="Search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search anything..." /></div><LanguageSwitcher language={language} onChange={setLanguage} /><button className="icon-btn notification-button" aria-label={tr('notifications')} onClick={() => setPage('notifications')}><Bell size={19} />{unread > 0 && <i />}</button><div className="avatar avatar-top">RS</div></div></header>
+      <div className="content"><div className="page-heading"><div><p className="eyebrow">{page === 'dashboard' ? tr('dailyWorkspace') : 'VendorSaathi'}</p><h1>{title}</h1>{pageFeatureHighlights[page] && <span className="feature-highlight"><Sparkles size={14} />{tr(pageFeatureHighlights[page]!)}</span>}{page === 'dashboard' && <p className="subtitle">{tr('vendorEncouragement')}</p>}{(page === 'planner' || page === 'reverse-planner') && <p className="subtitle">{tr('plannerEncouragement')}</p>}</div>{page === 'dashboard' && <div className="heading-actions"><button className="button button-secondary" onClick={() => setModal('sale')}><Plus size={17} /> {tr('recordDailySale')}</button><button className="button button-primary" onClick={() => setModal('loan')}><Plus size={17} /> {tr('addMicroloan')}</button></div>}</div>
+        {page === 'dashboard' && <Dashboard data={data} onNavigate={setPage} lang={language} />}
         {page === 'planner' && <SmartPlanner data={data} />}
-        {page === 'reverse-planner' && <ReverseLoanPlanner data={data} />}
+        {page === 'reverse-planner' && <ReverseLoanPlanner data={data} lang={language} />}
         {page === 'loans' && <Loans data={data} setModal={setModal} search={search} />}
         {page === 'repayments' && <Repayments data={data} setModal={setModal} />}
         {page === 'sales' && <Sales data={data} setModal={setModal} />}
@@ -146,60 +174,83 @@ export default function App() {
         {page === 'notifications' && <Notifications data={data} updateData={updateData} />}
         {page === 'profile' && <Profile profile={profile} setProfile={setProfile} />}
         {page === 'admin' && <Admin data={data} profile={profile} />}
+        {page === 'feedback' && <FeedbackPage feedback={feedback} setFeedback={setFeedback} profile={profile} lang={language} onSubmit={() => setToast(tr('feedbackThanks'))} />}
+        {page === 'help' && <HelpAwareness lang={language} />}
       </div>
+      <footer className="app-footer">{tr('footerTagline')}</footer>
     </main>
-    {modal === 'loan' && <LoanModal close={() => setModal(null)} save={item => { add('loans', item as never); setModal(null); setToast('Loan added successfully') }} />}
-    {modal === 'repayment' && <RepaymentModal data={data} close={() => setModal(null)} save={item => { add('repayments', item as never); setModal(null); setToast('Repayment recorded') }} />}
-    {modal === 'sale' && <SaleModal close={() => setModal(null)} save={item => { add('sales', item as never); setModal(null); setToast('Sale recorded successfully') }} />}
+    {modal === 'loan' && <LoanModal close={() => setModal(null)} save={item => { add('loans', item as never); setModal(null); setToast('Loan added successfully') }} lang={language} />}
+    {modal === 'repayment' && <RepaymentModal data={data} close={() => setModal(null)} save={item => { add('repayments', item as never); setModal(null); setToast('Repayment recorded') }} lang={language} />}
+    {modal === 'sale' && <SaleModal close={() => setModal(null)} save={item => { add('sales', item as never); setModal(null); setToast('Sale recorded successfully') }} lang={language} />}
     {toast && <div className="toast"><Check size={18} />{toast}</div>}
   </div>
 }
 
-function IntroPage({ onEnter }: { onEnter: () => void }) {
+function LanguageSwitcher({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {
+  return <label className="language-control"><span>{translate(language, 'language')}</span><select value={language} aria-label={translate(language, 'language')} onChange={event => onChange(event.target.value as Language)}>{languageOptions.map(option => <option key={option.code} value={option.code}>{option.label}</option>)}</select></label>
+}
+
+function IntroPage({ lang, onLanguageChange, onEnter }: { lang: Language; onLanguageChange: (language: Language) => void; onEnter: () => void }) {
+  const tr = (key: TranslationKey) => translate(lang, key)
+  const differentiators: { title: TranslationKey; body: TranslationKey; icon: typeof Link2 }[] = [
+    { title: 'whySalesLoansTitle', body: 'whySalesLoansBody', icon: Link2 },
+    { title: 'whyPlannerTitle', body: 'whyPlannerBody', icon: SlidersHorizontal },
+    { title: 'whySimpleTitle', body: 'whySimpleBody', icon: Store },
+    { title: 'whyLanguageTitle', body: 'whyLanguageBody', icon: Languages },
+    { title: 'whyStartTitle', body: 'whyStartBody', icon: Zap }
+  ]
   return <div className="intro-page">
     <header className="intro-nav">
-      <div className="intro-brand"><div className="brand-mark"><Store size={19} /></div><div><strong>MicroLoan</strong><span>TRACKER</span></div></div>
-      <div className="intro-nav-actions"><span className="intro-nav-note">Simple financial tracking for small businesses</span><button className="intro-login" onClick={onEnter}>Sign in <ChevronRight size={15} /></button></div>
+      <div className="intro-brand"><div className="brand-mark"><Store size={19} /></div><div><strong>VendorSaathi</strong><span>{tr('tagline')}</span></div></div>
+      <div className="intro-nav-actions"><LanguageSwitcher language={lang} onChange={onLanguageChange} /><span className="intro-nav-note">{tr('tagline')}</span><button className="intro-login" onClick={onEnter}>{tr('introExplore')} <ChevronRight size={15} /></button></div>
     </header>
     <main>
       <section className="intro-hero">
         <div className="intro-copy">
-          <div className="intro-kicker"><span><Store size={13} /> BUILT FOR SMALL VENDORS</span></div>
-              <h1>Track your business<br /><em>with confidence.</em></h1>
-              <p className="intro-lede">Keep your microloans, repayments, and daily sales together in one simple workspace built for small vendors.</p>
-          <div className="intro-cta-row"><button className="intro-cta" onClick={onEnter}>Explore your dashboard <ArrowUpRight size={17} /></button><span className="intro-cta-note"><Check size={14} /> No complicated accounting</span></div>
-          <div className="intro-trust"><div className="trust-avatars"><span>RS</span><span>AM</span><span>PK</span></div><div><strong>Made for people who keep business moving</strong><small>Clear tools. Better decisions. Every day.</small></div></div>
+          <div className="intro-kicker"><span><Store size={13} /> {tr('introKicker')}</span></div>
+              <h1>{tr('introTitle')}<br /><em>{tr('introSubtitle')}</em></h1>
+              <p className="intro-lede">{tr('introLede')}</p>
+          <div className="intro-cta-row"><button className="intro-cta" onClick={onEnter}>{tr('introExplore')} <ArrowUpRight size={17} /></button><span className="intro-cta-note"><Check size={14} /> {tr('introCtaNote')}</span></div>
+          <div className="intro-trust"><div className="trust-avatars"><span>RS</span><span>AM</span><span>PK</span></div><div><strong>{tr('introTrustTitle')}</strong><small>{tr('introTrustCopy')}</small></div></div>
         </div>
         <div className="intro-visual">
           <div className="visual-glow" />
-          <div className="floating-card floating-card-top"><div className="floating-icon green"><TrendingUp size={15} /></div><div><small>Today's sales</small><strong>₹3,890</strong></div><ArrowUpRight size={15} className="positive" /></div>
+          <div className="floating-card floating-card-top"><div className="floating-icon green"><TrendingUp size={15} /></div><div><small>{tr('introSalesLabel')}</small><strong>₹3,890</strong></div><ArrowUpRight size={15} className="positive" /></div>
           <div className="dashboard-preview">
-            <div className="preview-top"><div className="preview-logo"><div className="brand-mark"><Store size={10} /></div><b>MicroLoan</b></div><div className="preview-user">RS</div></div>
-            <div className="preview-content"><small>FINANCIAL OVERVIEW</small><h3>Good morning, Rahul</h3><div className="preview-stats"><div><span>Outstanding</span><b>₹25,000</b><i className="purple-line" /></div><div><span>Total repaid</span><b>₹33,000</b><i className="green-line" /></div></div><div className="preview-chart"><div className="preview-chart-head"><span>Sales overview</span><b>Last 7 days</b></div><svg viewBox="0 0 330 95" preserveAspectRatio="none" aria-label="Sales trend preview"><defs><linearGradient id="introFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7667ee" stopOpacity=".3" /><stop offset="1" stopColor="#7667ee" stopOpacity="0" /></linearGradient></defs><path d="M0 78 C25 69 29 73 52 62 S91 66 111 42 S146 50 168 54 S199 28 218 37 S251 18 276 27 S307 11 330 5 V95 H0Z" fill="url(#introFill)" /><path d="M0 78 C25 69 29 73 52 62 S91 66 111 42 S146 50 168 54 S199 28 218 37 S251 18 276 27 S307 11 330 5" fill="none" stroke="#7667ee" strokeWidth="2.5" /></svg><div className="preview-days"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div></div><div className="preview-bottom"><div><span>Next repayment</span><b>₹4,583</b><small>Due in 7 days</small></div><div className="preview-progress"><span>Loan progress</span><b>55%</b><i><em /></i></div></div></div>
+            <div className="preview-top"><div className="preview-logo"><div className="brand-mark"><Store size={10} /></div><b>VendorSaathi</b></div><div className="preview-user">RS</div></div>
+            <div className="preview-content"><small>{tr('introFinancialOverview')}</small><h3>{tr('introGreeting')}</h3><div className="preview-stats"><div><span>{tr('introOutstanding')}</span><b>₹25,000</b><i className="purple-line" /></div><div><span>{tr('introTotalRepaid')}</span><b>₹33,000</b><i className="green-line" /></div></div><div className="preview-chart"><div className="preview-chart-head"><span>{tr('introSalesOverview')}</span><b>{tr('introLast7Days')}</b></div><svg viewBox="0 0 330 95" preserveAspectRatio="none" aria-label={tr('introSalesOverview')}><defs><linearGradient id="introFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#7667ee" stopOpacity=".3" /><stop offset="1" stopColor="#7667ee" stopOpacity="0" /></linearGradient></defs><path d="M0 78 C25 69 29 73 52 62 S91 66 111 42 S146 50 168 54 S199 28 218 37 S251 18 276 27 S307 11 330 5 V95 H0Z" fill="url(#introFill)" /><path d="M0 78 C25 69 29 73 52 62 S91 66 111 42 S146 50 168 54 S199 28 218 37 S251 18 276 27 S307 11 330 5" fill="none" stroke="#7667ee" strokeWidth="2.5" /></svg><div className="preview-days"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div></div><div className="preview-bottom"><div><span>{tr('introNextRepayment')}</span><b>₹4,583</b><small>{tr('introDueIn7Days')}</small></div><div className="preview-progress"><span>{tr('introLoanProgress')}</span><b>55%</b><i><em /></i></div></div></div>
           </div>
-          <div className="floating-card floating-card-bottom"><div className="floating-icon purple"><Wallet size={15} /></div><div><small>Loan balance</small><strong>₹25,000</strong></div><span className="mini-badge">On track</span></div>
+          <div className="floating-card floating-card-bottom"><div className="floating-icon purple"><Wallet size={15} /></div><div><small>{tr('introLoanBalance')}</small><strong>₹25,000</strong></div><span className="mini-badge">{tr('introOnTrack')}</span></div>
         </div>
       </section>
-      <section className="intro-features"><div className="section-label">YOUR EVERYDAY MONEY WORKSPACE</div><div className="feature-grid"><div className="intro-feature"><div className="feature-icon purple"><Wallet size={19} /></div><h3>Track microloans</h3><p>Record principal, interest, lenders, due dates, and exactly what remains outstanding.</p></div><div className="intro-feature"><div className="feature-icon green"><ClipboardList size={19} /></div><h3>Record repayments</h3><p>Log every payment against the right loan and keep your repayment history organized.</p></div><div className="intro-feature"><div className="feature-icon orange"><ShoppingBag size={19} /></div><h3>Follow daily sales</h3><p>Capture customers, sales, expenses, and net cash flow in seconds each day.</p></div></div></section>
-      <section className="intro-sdg"><div className="sdg-mark">8</div><div><div className="section-label">A PROJECT WITH PURPOSE</div><h2>Supporting decent work<br />and economic growth.</h2><p>MicroLoan Tracker is designed to help small vendors organize their everyday financial records and make more informed business decisions.</p></div><button className="intro-text-link" onClick={onEnter}>See how it works <ArrowUpRight size={16} /></button></section>
+      <section className="why-section">
+        <div className="why-heading"><div className="section-label">{tr('whyKicker')}</div><h2>{tr('whyTitle')}</h2><p>{tr('whyIntro')}</p></div>
+        <div className="why-grid">{differentiators.map(feature => {
+          const Icon = feature.icon
+          return <article className="why-card" key={feature.title}><div className="why-icon"><Icon size={18} /></div><h3>{tr(feature.title)}</h3><p>{tr(feature.body)}</p></article>
+        })}</div>
+      </section>
+      <section className="intro-features"><div className="section-label">{tr('introFeaturesLabel')}</div><div className="feature-grid"><div className="intro-feature"><div className="feature-icon purple"><Wallet size={19} /></div><h3>{tr('introLoansTitle')}</h3><p>{tr('introLoansCopy')}</p></div><div className="intro-feature"><div className="feature-icon green"><ClipboardList size={19} /></div><h3>{tr('introRepaymentsTitle')}</h3><p>{tr('introRepaymentsCopy')}</p></div><div className="intro-feature"><div className="feature-icon orange"><ShoppingBag size={19} /></div><h3>{tr('introSalesTitle')}</h3><p>{tr('introSalesCopy')}</p></div></div></section>
+      <section className="intro-sdg"><div className="sdg-mark">8</div><div><div className="section-label">{tr('introPurposeLabel')}</div><h2>{tr('introPurposeTitle')}</h2><p>{tr('introPurposeCopy')}</p></div><button className="intro-text-link" onClick={onEnter}>{tr('introHowItWorks')} <ArrowUpRight size={16} /></button></section>
     </main>
-    <footer className="intro-footer"><span>© 2026 MicroLoan Tracker</span><span>Simple financial tracking for small businesses.</span><span>Built for the next step.</span></footer>
+    <footer className="intro-footer"><span>© 2026 VendorSaathi</span><span>{tr('footerTagline')}</span></footer>
   </div>
 }
 
 function StatCard({ label, value, meta, tone, icon: Icon }: { label: string; value: string; meta: string; tone: string; icon: typeof Wallet }) { return <div className="stat-card"><div className={cls('stat-icon', tone)}><Icon size={19} /></div><div className="stat-copy"><span>{label}</span><strong>{value}</strong><small>{meta}</small></div></div> }
-function Dashboard({ data, onNavigate }: { data: Data; onNavigate: (p: Page) => void }) {
+function Dashboard({ data, onNavigate, lang }: { data: Data; onNavigate: (p: Page) => void; lang: Language }) {
+  const tr = (key: TranslationKey) => translate(lang, key)
   const totalBorrowed = data.loans.reduce((s, l) => s + Math.max(0, finiteNumber(l.principal)), 0), totalRepaid = data.repayments.reduce((s, r) => s + Math.max(0, finiteNumber(r.amount)), 0), outstanding = data.loans.reduce((s, l) => s + loanOutstanding(l, data.repayments), 0)
   const totalRepayment = data.loans.reduce((s, l) => s + loanTotal(l), 0)
   const activeLoanCount = data.loans.filter(l => effectiveLoanStatus(l, data.repayments) !== 'completed').length
   const todaySales = data.sales.filter(s => s.date === iso(today)).reduce((s, x) => s + saleTotal(x), 0)
   const chart = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); const key = iso(d); return { name: d.toLocaleDateString('en-IN', { weekday: 'short' }), amount: data.sales.filter(s => s.date === key).reduce((sum, x) => sum + saleTotal(x), 0) } })
   const active = data.loans.find(l => effectiveLoanStatus(l, data.repayments) !== 'completed')
-  return <><div className="stats-grid"><StatCard label="Total borrowed" value={money(totalBorrowed)} meta={`${data.loans.length} loans in total`} tone="purple" icon={Wallet} /><StatCard label="Total repaid" value={money(totalRepaid)} meta={`${totalRepayment ? Math.min(100, Math.round(totalRepaid / totalRepayment * 100)) : 0}% of total repayment`} tone="green" icon={ArrowUpRight} /><StatCard label="Outstanding balance" value={money(outstanding)} meta={`${activeLoanCount} active loans`} tone="orange" icon={CircleDollarSign} /><StatCard label="Today's sales" value={money(todaySales)} meta="Across all categories" tone="blue" icon={TrendingUp} /></div>
-    <PlannerSummary data={data} onOpen={() => onNavigate('planner')} />
-    <div className="dashboard-grid"><section className="panel chart-panel"><div className="panel-heading"><div><h2>Sales overview</h2><p>Revenue performance over the last 7 days</p></div><button className="select-button">Last 7 days <ChevronRight size={15} /></button></div><div className="chart-legend"><span><i className="dot purple-dot" /> Sales revenue</span><strong>{money(data.sales.filter(s => s.date >= dayOffset(-6)).reduce((sum, sale) => sum + saleTotal(sale), 0))}</strong></div><ResponsiveContainer width="100%" height={238}><AreaChart data={chart}><defs><linearGradient id="salesGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#7667ee" stopOpacity=".28" /><stop offset="100%" stopColor="#7667ee" stopOpacity="0" /></linearGradient></defs><CartesianGrid stroke="#edf0f5" vertical={false} /><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#98a1b2', fontSize: 12 }} /><YAxis axisLine={false} tickLine={false} tick={{ fill: '#98a1b2', fontSize: 12 }} tickFormatter={v => `₹${v / 1000}k`} /><Tooltip formatter={(v: number) => [money(v), 'Sales']} contentStyle={{ border: 0, borderRadius: 10, boxShadow: '0 5px 20px #20294320' }} /><Area type="monotone" dataKey="amount" stroke="#7667ee" strokeWidth={2.5} fill="url(#salesGradient)" /></AreaChart></ResponsiveContainer></section>
-      <section className="panel progress-panel"><div className="panel-heading"><div><h2>Loan progress</h2><p>Overall repayment status</p></div><button className="icon-btn" onClick={() => onNavigate('loans')}><ChevronRight size={18} /></button></div>{data.loans.length === 0 ? <Empty text="No loans yet." /> : data.loans.slice(0, 3).map(l => <div className="loan-progress" key={l.id}><div className="row-between"><div><strong>{l.loanId}</strong><span>{l.lender}</span></div><b>{loanProgress(l, data.repayments)}%</b></div><div className="progress-track"><div style={{ width: `${loanProgress(l, data.repayments)}%` }} /></div><div className="row-between muted"><span>{money(loanPaid(l, data.repayments))} repaid</span><span>{money(loanOutstanding(l, data.repayments))} left</span></div></div>)}</section></div>
-    <div className="lower-grid"><section className="panel"><div className="panel-heading"><div><h2>Upcoming repayment</h2><p>Keep your repayment schedule on track</p></div><button className="text-button" onClick={() => onNavigate('calendar')}>View calendar <ChevronRight size={15} /></button></div>{active ? <div className="upcoming-card"><div className="date-tile"><strong>{new Date(`${active.due}T00:00:00`).getDate()}</strong><span>{new Date(`${active.due}T00:00:00`).toLocaleDateString('en-IN', { month: 'short' })}</span></div><div><strong>{active.lender}</strong><span>{active.loanId} · {active.frequency} repayment</span></div><div className="upcoming-amount"><strong>{money(Math.min(scheduledRepayment(active), loanOutstanding(active, data.repayments)))}</strong><span>Due {dateLabel(active.due)}</span></div></div> : <Empty text="No upcoming repayments." />}</section><section className="panel activity-panel"><div className="panel-heading"><div><h2>Recent activity</h2><p>Your latest financial transactions</p></div><button className="text-button" onClick={() => onNavigate('repayments')}>See all <ChevronRight size={15} /></button></div><div className="activity-list">{[...data.sales.map(s => ({ date: s.date, title: `${s.category} sales`, meta: s.method, amount: saleTotal(s), positive: true })), ...data.repayments.map(r => ({ date: r.date, title: `Repayment · ${data.loans.find(l => l.id === r.loanId)?.loanId ?? ''}`, meta: r.method, amount: r.amount, positive: false }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4).map((x, i) => <div className="activity-item" key={i}><div className={cls('activity-icon', x.positive ? 'sales-icon' : 'repay-icon')}>{x.positive ? <ShoppingBag size={16} /> : <ArrowDownRight size={16} />}</div><div><strong>{x.title}</strong><span>{x.meta} · {dateLabel(x.date)}</span></div><b className={x.positive ? 'positive' : ''}>{x.positive ? '+' : '-'}{money(x.amount)}</b></div>)}</div></section></div></>
+  return <><div className="stats-grid"><StatCard label={tr('totalBorrowed')} value={money(totalBorrowed)} meta={`${data.loans.length} ${tr('loansInTotal')}`} tone="purple" icon={Wallet} /><StatCard label={tr('totalRepaid')} value={money(totalRepaid)} meta={`${totalRepayment ? Math.min(100, Math.round(totalRepaid / totalRepayment * 100)) : 0}% ${tr('totalRepayment').toLowerCase()}`} tone="green" icon={ArrowUpRight} /><StatCard label={tr('outstandingBalance')} value={money(outstanding)} meta={`${activeLoanCount} ${tr('activeLoans')}`} tone="orange" icon={CircleDollarSign} /><StatCard label={tr('todaysSales')} value={money(todaySales)} meta={tr('grossSales')} tone="blue" icon={TrendingUp} /></div>
+    <PlannerSummary data={data} onOpen={() => onNavigate('planner')} lang={lang} />
+    <div className="dashboard-grid"><section className="panel chart-panel"><div className="panel-heading"><div><h2>{tr('salesOverview')}</h2><p>{tr('revenueLast7Days')}</p></div><button className="select-button">Last 7 days <ChevronRight size={15} /></button></div><div className="chart-legend"><span><i className="dot purple-dot" /> {tr('salesRevenue')}</span><strong>{money(data.sales.filter(s => s.date >= dayOffset(-6)).reduce((sum, sale) => sum + saleTotal(sale), 0))}</strong></div><ResponsiveContainer width="100%" height={238}><AreaChart data={chart}><defs><linearGradient id="salesGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#7667ee" stopOpacity=".28" /><stop offset="100%" stopColor="#7667ee" stopOpacity="0" /></linearGradient></defs><CartesianGrid stroke="#edf0f5" vertical={false} /><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#98a1b2', fontSize: 12 }} /><YAxis axisLine={false} tickLine={false} tick={{ fill: '#98a1b2', fontSize: 12 }} tickFormatter={v => `₹${v / 1000}k`} /><Tooltip formatter={(v: number) => [money(v), tr('salesRevenue')]} contentStyle={{ border: 0, borderRadius: 10, boxShadow: '0 5px 20px #20294320' }} /><Area type="monotone" dataKey="amount" stroke="#7667ee" strokeWidth={2.5} fill="url(#salesGradient)" /></AreaChart></ResponsiveContainer></section>
+      <section className="panel progress-panel"><div className="panel-heading"><div><h2>{tr('loanProgress')}</h2><p>{tr('overallRepaymentStatus')}</p></div><button className="icon-btn" onClick={() => onNavigate('loans')}><ChevronRight size={18} /></button></div>{data.loans.length === 0 ? <Empty text="No loans yet." /> : data.loans.slice(0, 3).map(l => <div className="loan-progress" key={l.id}><div className="row-between"><div><strong>{l.loanId}</strong><span>{l.lender}</span></div><b>{loanProgress(l, data.repayments)}%</b></div><div className="progress-track"><div style={{ width: `${loanProgress(l, data.repayments)}%` }} /></div><div className="row-between muted"><span>{money(loanPaid(l, data.repayments))} {tr('totalRepaid').toLowerCase()}</span><span>{money(loanOutstanding(l, data.repayments))} {tr('outstandingBalance').toLowerCase()}</span></div></div>)}</section></div>
+    <div className="lower-grid"><section className="panel"><div className="panel-heading"><div><h2>{tr('upcomingRepayment')}</h2><p>{tr('keepSchedule')}</p></div><button className="text-button" onClick={() => onNavigate('calendar')}>{tr('viewCalendar')} <ChevronRight size={15} /></button></div>{active ? <div className="upcoming-card"><div className="date-tile"><strong>{new Date(`${active.due}T00:00:00`).getDate()}</strong><span>{new Date(`${active.due}T00:00:00`).toLocaleDateString(lang === 'hi' ? 'hi-IN' : lang === 'kn' ? 'kn-IN' : 'en-IN', { month: 'short' })}</span></div><div><strong>{active.lender}</strong><span>{active.loanId} · {active.frequency} repayment</span></div><div className="upcoming-amount"><strong>{money(Math.min(scheduledRepayment(active), loanOutstanding(active, data.repayments)))}</strong><span>{tr('firstDueDate')} {dateLabel(active.due)}</span></div></div> : <Empty text="No upcoming repayments." />}</section><section className="panel activity-panel"><div className="panel-heading"><div><h2>{tr('recentActivity')}</h2><p>{tr('latestTransactions')}</p></div><button className="text-button" onClick={() => onNavigate('repayments')}>{tr('seeAll')} <ChevronRight size={15} /></button></div><div className="activity-list">{[...data.sales.map(s => ({ date: s.date, title: `${s.category} sales`, meta: s.method, amount: saleTotal(s), positive: true })), ...data.repayments.map(r => ({ date: r.date, title: `Repayment · ${data.loans.find(l => l.id === r.loanId)?.loanId ?? ''}`, meta: r.method, amount: r.amount, positive: false }))].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4).map((x, i) => <div className="activity-item" key={i}><div className={cls('activity-icon', x.positive ? 'sales-icon' : 'repay-icon')}>{x.positive ? <ShoppingBag size={16} /> : <ArrowDownRight size={16} />}</div><div><strong>{x.title}</strong><span>{x.meta} · {dateLabel(x.date)}</span></div><b className={x.positive ? 'positive' : ''}>{x.positive ? '+' : '-'}{money(x.amount)}</b></div>)}</div></section></div></>
 }
 
 function plannerMetrics(data: Data, reserve: number, selectedLoanId?: string) {
@@ -214,11 +265,12 @@ function plannerMetrics(data: Data, reserve: number, selectedLoanId?: string) {
   return { sales, expenses, reserve, availableCash, outstanding, upcoming, upcomingAmount }
 }
 
-function PlannerSummary({ data, onOpen }: { data: Data; onOpen: () => void }) {
+function PlannerSummary({ data, onOpen, lang }: { data: Data; onOpen: () => void; lang: Language }) {
+  const tr = (key: TranslationKey) => translate(lang, key)
   const availableLoans = data.loans.filter(loan => loanOutstanding(loan, data.repayments) > 0).sort((a, b) => a.due.localeCompare(b.due))
   const [selectedLoanId, setSelectedLoanId] = useState(availableLoans[0]?.id ?? '')
   const metrics = plannerMetrics(data, 500, selectedLoanId)
-  return <section className="planner-summary"><div className="planner-summary-heading"><div className="planner-badge"><Sparkles size={16} /></div><div><h2>Smart Repayment Planner</h2><p>Turn today's recorded cash flow into a clear planning estimate.</p></div><div className="planner-summary-actions"><button className="planner-action secondary" onClick={onOpen}>What If I Pay?</button><button className="planner-action" onClick={onOpen}>Run Stress Test</button><button className="planner-open" onClick={onOpen}>Open planner <ChevronRight size={15} /></button></div></div><div className="planner-summary-loan"><label><span>Today's repayment picture for</span><select value={selectedLoanId} onChange={e => setSelectedLoanId(e.target.value)}>{availableLoans.length ? availableLoans.map(loan => <option key={loan.id} value={loan.id}>{loan.loanId} · {money(loanOutstanding(loan, data.repayments))} outstanding</option>) : <option value="">No ongoing loans</option>}</select></label>{metrics.upcoming && <small>Next due {dateLabel(metrics.upcoming.due)} · Interest rate {metrics.upcoming.interest}%</small>}</div><div className="planner-summary-values"><div><span>Today's sales</span><strong>{money(metrics.sales)}</strong></div><div><span>Today's expenses</span><strong>{money(metrics.expenses)}</strong></div><div><span>Cash reserve</span><strong>{money(metrics.reserve)}</strong></div><div className="allocation-value"><span>Suggested allocation</span><strong>{money(metrics.availableCash)}</strong></div></div><p className="planner-disclaimer">Planning estimate based on your recorded data — not financial advice.</p></section>
+  return <section className="planner-summary"><div className="planner-summary-heading"><div className="planner-badge"><Sparkles size={16} /></div><div><h2>Smart Repayment Planner</h2><p>{tr('plannerEncouragement')}</p></div><div className="planner-summary-actions"><button className="planner-action secondary" onClick={onOpen}>What If I Pay?</button><button className="planner-action" onClick={onOpen}>Run Stress Test</button><button className="planner-open" onClick={onOpen}>Open planner <ChevronRight size={15} /></button></div></div><div className="planner-summary-loan"><label><span>Today's repayment picture for</span><select value={selectedLoanId} onChange={e => setSelectedLoanId(e.target.value)}>{availableLoans.length ? availableLoans.map(loan => <option key={loan.id} value={loan.id}>{loan.loanId} · {money(loanOutstanding(loan, data.repayments))} outstanding</option>) : <option value="">No ongoing loans</option>}</select></label>{metrics.upcoming && <small>Next due {dateLabel(metrics.upcoming.due)} · Interest rate {metrics.upcoming.interest}%</small>}</div><div className="planner-summary-values"><div><span>Today's sales</span><strong>{money(metrics.sales)}</strong></div><div><span>Today's expenses</span><strong>{money(metrics.expenses)}</strong></div><div><span>Cash reserve</span><strong>{money(metrics.reserve)}</strong></div><div className="allocation-value"><span>Suggested allocation</span><strong>{money(metrics.availableCash)}</strong></div></div><p className="planner-disclaimer">Planning estimate based on your recorded data — not financial advice.</p></section>
 }
 
 function SmartPlanner({ data }: { data: Data }) {
@@ -255,7 +307,8 @@ function recordedDailyMetrics(data: Data) {
   return { salesPerDay: sales / dayCount, expensesPerDay: expenses / dayCount, netPerDay: (sales - expenses) / dayCount }
 }
 
-function ReverseLoanPlanner({ data }: { data: Data }) {
+function ReverseLoanPlanner({ data, lang }: { data: Data; lang: Language }) {
+  const tr = (key: TranslationKey) => translate(lang, key)
   const loans = data.loans.filter(loan => loanOutstanding(loan, data.repayments) > 0)
   const [loanId, setLoanId] = useState(loans[0]?.id ?? '')
   const [months, setMonths] = useState('4')
@@ -287,7 +340,7 @@ function Sales({ data, setModal }: { data: Data; setModal: (m: 'loan' | 'repayme
 function Calendar({ data }: { data: Data }) { const entries = data.loans.filter(l => effectiveLoanStatus(l, data.repayments) !== 'completed').map(l => ({ ...l, amount: Math.min(scheduledRepayment(l), loanOutstanding(l, data.repayments)), effectiveStatus: effectiveLoanStatus(l, data.repayments) })).sort((a, b) => a.due.localeCompare(b.due)); return <section className="panel calendar-panel"><div className="panel-heading"><div><h2>Repayment calendar</h2><p>Stay ahead of your upcoming payments</p></div><div className="calendar-filters"><button className="active">All</button><button>Upcoming</button><button>Overdue</button></div></div>{entries.length ? <div className="schedule-list">{entries.map(l => <div className="schedule-row" key={l.id}><div className="date-tile"><strong>{new Date(`${l.due}T00:00:00`).getDate()}</strong><span>{new Date(`${l.due}T00:00:00`).toLocaleDateString('en-IN', { month: 'short' })}</span></div><div className="schedule-main"><strong>{l.loanId} · {l.lender}</strong><span>{l.frequency} repayment · {dateLabel(l.due)}</span></div><div><strong>{money(l.amount)}</strong><Status status={l.effectiveStatus === 'overdue' ? 'overdue' : 'upcoming'} /></div><ChevronRight size={18} className="muted" /></div>)}</div> : <Empty text="No upcoming repayments." />}</section> }
 function Reports({ data }: { data: Data }) { const sales = data.sales.reduce((sum, sale) => sum + saleTotal(sale), 0), expenses = data.sales.reduce((s, x) => s + x.expenses, 0), borrowed = data.loans.reduce((s, x) => s + x.principal, 0), repaid = data.repayments.reduce((s, x) => s + x.amount, 0); return <><div className="report-actions"><button className="button button-secondary"><Download size={16} /> Export CSV</button><button className="select-button">Last 30 days <ChevronRight size={15} /></button></div><div className="report-grid"><section className="panel report-card"><div className="report-title"><div className="report-icon purple"><BarChart3 size={19} /></div><div><h2>Sales report</h2><p>Gross sales = per-customer amount × customers</p></div></div><div className="report-lines"><div><span>Total sales</span><strong>{money(sales)}</strong></div><div><span>Total expenses</span><strong>{money(expenses)}</strong></div><div><span>Estimated net</span><strong className="positive">{money(sales - expenses)}</strong></div></div></section><section className="panel report-card"><div className="report-title"><div className="report-icon green"><Wallet size={19} /></div><div><h2>Loan report</h2><p>Borrowing at a glance</p></div></div><div className="report-lines"><div><span>Total borrowed</span><strong>{money(borrowed)}</strong></div><div><span>Total repaid</span><strong>{money(repaid)}</strong></div><div><span>Outstanding</span><strong>{money(data.loans.reduce((s, l) => s + loanOutstanding(l, data.repayments), 0))}</strong></div></div></section><section className="panel report-card"><div className="report-title"><div className="report-icon orange"><CalendarDays size={19} /></div><div><h2>Repayment report</h2><p>Schedule health</p></div></div><div className="report-lines"><div><span>Number of repayments</span><strong>{data.repayments.length}</strong></div><div><span>Upcoming payments</span><strong>{data.loans.filter(l => l.status === 'active').length}</strong></div><div><span>Overdue payments</span><strong>{data.loans.filter(l => l.status === 'overdue').length}</strong></div></div></section></div></> }
 function Notifications({ data, updateData }: { data: Data; updateData: (d: Data) => void }) { return <section className="panel notifications-panel"><div className="panel-heading"><div><h2>Notifications</h2><p>Stay informed about your business activity</p></div><button className="text-button" onClick={() => updateData({ ...data, notifications: data.notifications.map(n => ({ ...n, read: true })) })}>Mark all as read</button></div>{data.notifications.length ? data.notifications.map(n => <div className={cls('notification-row', !n.read && 'unread')} key={n.id}><div className={cls('notification-icon', n.type)}>{n.type === 'warning' ? <CircleDollarSign size={17} /> : n.type === 'success' ? <Check size={17} /> : <Bell size={17} />}</div><div><strong>{n.title}</strong><p>{n.message}</p><small>{dateLabel(n.date)}</small></div>{!n.read && <span className="unread-dot" />}</div>) : <Empty text="You're all caught up." />}</section> }
-function Profile({ profile, setProfile }: { profile: typeof demoData extends never ? never : { name: string; business: string; type: string; phone: string; email: string; location: string }; setProfile: (p: { name: string; business: string; type: string; phone: string; email: string; location: string }) => void }) { const [draft, setDraft] = useState(profile); return <div className="profile-grid"><section className="panel profile-card"><div className="profile-avatar">RS</div><h2>{profile.name}</h2><p>{profile.business}</p><span className="role-pill">Vendor account</span><div className="about-project"><Sparkles size={17} /><div><strong>About MicroLoan Tracker</strong><p>Helping small vendors organize loans, repayments, sales and everyday financial records. Aligned conceptually with UN Sustainable Development Goal 8: Decent Work and Economic Growth.</p></div></div></section><section className="panel form-panel"><div className="panel-heading"><div><h2>Profile details</h2><p>Keep your business information up to date</p></div></div><div className="form-grid"><Field label="Full name" value={draft.name} onChange={v => setDraft({ ...draft, name: v })} /><Field label="Business name" value={draft.business} onChange={v => setDraft({ ...draft, business: v })} /><Field label="Business type" value={draft.type} onChange={v => setDraft({ ...draft, type: v })} /><Field label="Phone" value={draft.phone} onChange={v => setDraft({ ...draft, phone: v })} /><Field label="Email" value={draft.email} onChange={v => setDraft({ ...draft, email: v })} /><Field label="Location" value={draft.location} onChange={v => setDraft({ ...draft, location: v })} /></div><button className="button button-primary save-profile" onClick={() => { setProfile(draft); alert('Profile saved') }}>Save changes</button></section></div> }
+function Profile({ profile, setProfile }: { profile: typeof demoData extends never ? never : { name: string; business: string; type: string; phone: string; email: string; location: string }; setProfile: (p: { name: string; business: string; type: string; phone: string; email: string; location: string }) => void }) { const [draft, setDraft] = useState(profile); return <div className="profile-grid"><section className="panel profile-card"><div className="profile-avatar">RS</div><h2>{profile.name}</h2><p>{profile.business}</p><span className="role-pill">Vendor account</span><div className="about-project"><Sparkles size={17} /><div><strong>About VendorSaathi</strong><p>Helping small vendors organize loans, repayments, sales and everyday financial records. Aligned conceptually with UN Sustainable Development Goal 8: Decent Work and Economic Growth.</p></div></div></section><section className="panel form-panel"><div className="panel-heading"><div><h2>Profile details</h2><p>Keep your business information up to date</p></div></div><div className="form-grid"><Field label="Full name" value={draft.name} onChange={v => setDraft({ ...draft, name: v })} /><Field label="Business name" value={draft.business} onChange={v => setDraft({ ...draft, business: v })} /><Field label="Business type" value={draft.type} onChange={v => setDraft({ ...draft, type: v })} /><Field label="Phone" value={draft.phone} onChange={v => setDraft({ ...draft, phone: v })} /><Field label="Email" value={draft.email} onChange={v => setDraft({ ...draft, email: v })} /><Field label="Location" value={draft.location} onChange={v => setDraft({ ...draft, location: v })} /></div><button className="button button-primary save-profile" onClick={() => { setProfile(draft); alert('Profile saved') }}>Save changes</button></section></div> }
 function Admin({ data, profile }: { data: Data; profile: VendorProfile }) {
   const [vendorId, setVendorId] = useState('current')
   const vendors: AdminVendor[] = [{ id: 'current', profile, data }, ...adminDemoVendors]
@@ -302,9 +355,114 @@ function Admin({ data, profile }: { data: Data; profile: VendorProfile }) {
   return <><section className="panel admin-vendor-selector"><div><h2>Vendor portfolio</h2><p>Switch vendors to inspect their complete financial records.</p></div><label className="field"><span>Select vendor</span><select value={vendorId} onChange={e => setVendorId(e.target.value)}>{vendors.map(vendor => <option key={vendor.id} value={vendor.id}>{vendor.profile.name} · {vendor.profile.business}{vendor.id === 'current' ? '' : ' · Sample'}</option>)}</select></label></section><div className="stats-grid"><StatCard label="Vendors available" value={String(vendors.length)} meta="Portfolio records" tone="purple" icon={Store} /><StatCard label="Total borrowed" value={money(borrowed)} meta={`${vendorData.loans.length} microloans`} tone="blue" icon={Wallet} /><StatCard label="Total repaid" value={money(repaid)} meta={`${totalRepayment ? Math.min(100, Math.round(repaid / totalRepayment * 100)) : 0}% of repayment total`} tone="green" icon={ClipboardList} /><StatCard label="Outstanding" value={money(vendorData.loans.reduce((sum, loan) => sum + loanOutstanding(loan, vendorData.repayments), 0))} meta={`${activeLoans} active loans`} tone="orange" icon={CircleDollarSign} /></div><section className="panel admin-vendor-profile"><div className="panel-heading"><div><h2>Vendor details</h2><p>Complete vendor profile and financial overview</p></div><Status status={activeLoans ? 'active' : 'completed'} /></div><div className="admin-profile-grid"><div><span>Vendor name</span><strong>{selected.profile.name}</strong></div><div><span>Business</span><strong>{selected.profile.business}</strong></div><div><span>Business type</span><strong>{selected.profile.type}</strong></div><div><span>Phone</span><strong>{selected.profile.phone}</strong></div><div><span>Email</span><strong>{selected.profile.email}</strong></div><div><span>Location</span><strong>{selected.profile.location}</strong></div><div><span>Daily sales recorded</span><strong>{vendorData.sales.length} records · {money(sales)} gross</strong></div><div><span>Recorded expenses</span><strong>{money(expenses)} · Net {money(sales - expenses)}</strong></div></div></section><section className="panel table-panel"><div className="panel-heading"><div><h2>Borrowed loans and repayment status</h2><p>Every loan, repayment total, outstanding amount, and due date</p></div></div>{vendorData.loans.length ? <div className="table-wrap"><table><thead><tr><th>Loan</th><th>Lender</th><th>Principal</th><th>Interest</th><th>Total repayment</th><th>Repaid</th><th>Outstanding</th><th>Due</th><th>Status</th></tr></thead><tbody>{vendorData.loans.map(loan => <tr key={loan.id}><td><strong>{loan.loanId}</strong><small>{loan.frequency} · {loan.duration} months</small></td><td>{loan.lender}</td><td>{money(loan.principal)}</td><td>{loan.interest}% · {money(loanInterestAmount(loan))}</td>  <td>{money(loanTotal(loan))}</td><td>{money(loanPaid(loan, vendorData.repayments))}</td><td><strong>{money(loanOutstanding(loan, vendorData.repayments))}</strong></td><td>{dateLabel(loan.due)}</td><td><Status status={effectiveLoanStatus(loan, vendorData.repayments)} /></td></tr>)}</tbody></table></div> : <Empty text="No loans recorded yet." />}</section><section className="panel table-panel"><div className="panel-heading"><div><h2>Repayment records</h2><p>Payments made by this vendor across all microloans</p></div></div>{vendorData.repayments.length ? <div className="table-wrap"><table><thead><tr><th>Date</th><th>Loan</th><th>Amount</th><th>Method</th><th>Reference</th></tr></thead><tbody>{[...vendorData.repayments].sort((a, b) => b.date.localeCompare(a.date)).map(repayment => <tr key={repayment.id}><td>{dateLabel(repayment.date)}</td><td>{vendorData.loans.find(loan => loan.id === repayment.loanId)?.loanId ?? 'Unknown'}</td><td><strong>{money(repayment.amount)}</strong></td><td>{repayment.method}</td><td>{repayment.reference || '—'}</td></tr>)}</tbody></table></div> : <Empty text="No repayments recorded yet." />}</section></>
 }
 
+function HelpAwareness({ lang }: { lang: Language }) {
+  const tr = (key: TranslationKey) => translate(lang, key)
+  const steps: { title: TranslationKey; body: TranslationKey }[] = [
+    { title: 'guideStep1Title', body: 'guideStep1Body' },
+    { title: 'guideStep2Title', body: 'guideStep2Body' },
+    { title: 'guideStep3Title', body: 'guideStep3Body' },
+    { title: 'guideStep4Title', body: 'guideStep4Body' }
+  ]
+  const awarenessCards: { title: TranslationKey; body: TranslationKey; icon: typeof Wallet }[] = [
+    { title: 'awarenessBorrowingTitle', body: 'awarenessBorrowingBody', icon: CircleDollarSign },
+    { title: 'awarenessCashTitle', body: 'awarenessCashBody', icon: ShoppingBag },
+    { title: 'awarenessReserveTitle', body: 'awarenessReserveBody', icon: Wallet },
+    { title: 'awarenessRecordsTitle', body: 'awarenessRecordsBody', icon: ClipboardList }
+  ]
+  const faqs: { question: TranslationKey; answer: TranslationKey }[] = [
+    { question: 'faqOutstandingQuestion', answer: 'faqOutstandingAnswer' },
+    { question: 'faqPlannerQuestion', answer: 'faqPlannerAnswer' },
+    { question: 'faqStorageQuestion', answer: 'faqStorageAnswer' },
+    { question: 'faqInterestQuestion', answer: 'faqInterestAnswer' }
+  ]
+  return <div className="help-page">
+    <section className="panel help-intro">
+      <div className="help-icon"><HelpCircle size={21} /></div>
+      <div><h2>{tr('helpTitle')}</h2><p>{tr('helpIntro')}</p></div>
+    </section>
+    <section className="help-section">
+      <h2>{tr('quickGuide')}</h2>
+      <div className="help-steps">{steps.map((step, index) => <article className="panel help-step" key={step.title}>
+        <span className="help-step-number">{index + 1}</span><div><h3>{tr(step.title)}</h3><p>{tr(step.body)}</p></div>
+      </article>)}</div>
+    </section>
+    <section className="help-section">
+      <h2>{tr('financialAwareness')}</h2>
+      <div className="help-awareness-grid">{awarenessCards.map(card => {
+        const Icon = card.icon
+        return <article className="panel awareness-card" key={card.title}>
+          <div className="awareness-icon"><Icon size={18} /></div><div><h3>{tr(card.title)}</h3><p>{tr(card.body)}</p></div>
+        </article>
+      })}</div>
+    </section>
+    <section className="help-section">
+      <h2>{tr('quickFaq')}</h2>
+      <div className="panel help-faq-list">{faqs.map(faq => <details className="help-faq-item" key={faq.question}>
+        <summary>{tr(faq.question)}<ChevronRight size={17} /></summary><p>{tr(faq.answer)}</p>
+      </details>)}</div>
+    </section>
+  </div>
+}
+
 function Field({ label, value, onChange, type = 'text', required = true, readOnly = false }: { label: string; value: string | number; onChange: (v: string) => void; type?: string; required?: boolean; readOnly?: boolean }) { return <label className="field"><span>{label}{required && <em>*</em>}</span><input required={required} readOnly={readOnly} type={type} value={value} onChange={e => onChange(e.target.value)} /></label> }
+function FeedbackPage({ feedback, setFeedback, profile, lang, onSubmit }: { feedback: VendorFeedback[]; setFeedback: React.Dispatch<React.SetStateAction<VendorFeedback[]>>; profile: VendorProfile; lang: Language; onSubmit: () => void }) {
+  const tr = (key: TranslationKey) => translate(lang, key)
+  const [vendorName, setVendorName] = useState(profile.name)
+  const [businessType, setBusinessType] = useState('')
+  const [rating, setRating] = useState(0)
+  const [ratingError, setRatingError] = useState(false)
+  const [category, setCategory] = useState<FeedbackCategory>('general')
+  const [comments, setComments] = useState('')
+  const businessTypes: { value: string; label: TranslationKey }[] = [
+    { value: 'food', label: 'foodSeller' }, { value: 'market', label: 'marketStall' },
+    { value: 'repair', label: 'repairShop' }, { value: 'home', label: 'homeBusiness' }, { value: 'other', label: 'other' }
+  ]
+  const categories: { value: FeedbackCategory; label: TranslationKey }[] = [
+    { value: 'bug', label: 'bugReport' }, { value: 'feature', label: 'featureRequest' }, { value: 'general', label: 'generalExperience' }
+  ]
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!comments.trim()) return
+    if (rating === 0) {
+      setRatingError(true)
+      return
+    }
+    const entry: VendorFeedback = { id: crypto.randomUUID(), vendorName: vendorName.trim(), businessType, rating, category, comments: comments.trim(), createdAt: new Date().toISOString() }
+    setFeedback(current => [entry, ...current])
+    setVendorName(profile.name)
+    setBusinessType('')
+    setRating(0)
+    setCategory('general')
+    setComments('')
+    onSubmit()
+  }
+  const categoryLabel = (value: FeedbackCategory) => tr(value === 'bug' ? 'bugReport' : value === 'feature' ? 'featureRequest' : 'generalExperience')
+  const average = feedback.length ? feedback.reduce((sum, item) => sum + item.rating, 0) / feedback.length : 0
+  const locale = lang === 'hi' ? 'hi-IN' : lang === 'kn' ? 'kn-IN' : 'en-IN'
+  return <div className="feedback-layout">
+    <section className="panel feedback-form-panel">
+      <div className="panel-heading"><div><h2>{tr('feedbackTitle')}</h2><p>{tr('feedbackIntro')}</p></div></div>
+      <form onSubmit={submit}>
+        <div className="form-grid">
+          <label className="field"><span>{tr('vendorName')}</span><input value={vendorName} placeholder={tr('vendorNamePlaceholder')} onChange={event => setVendorName(event.target.value)} /></label>
+          <label className="field"><span>{tr('businessType')}</span><select value={businessType} onChange={event => setBusinessType(event.target.value)}><option value="">{tr('selectBusinessType')}</option>{businessTypes.map(option => <option key={option.value} value={option.value}>{tr(option.label)}</option>)}</select></label>
+        </div>
+        <fieldset className="rating-field"><legend>{tr('easeRating')}</legend><div className="rating-stars" role="group" aria-label={tr('easeRating')}>{[1, 2, 3, 4, 5].map(value => <button key={value} type="button" className={cls('rating-star', value <= rating && 'selected')} aria-label={`${value} ${tr('ratingValue')}`} aria-pressed={rating === value} onClick={() => { setRating(value); setRatingError(false) }}><Star size={24} fill={value <= rating ? 'currentColor' : 'none'} /></button>)}</div><span className={cls('rating-caption', ratingError && 'rating-error')}>{ratingError ? tr('ratingRequired') : rating ? `${rating}/5` : tr('chooseRating')}</span></fieldset>
+        <label className="field"><span>{tr('categoryLabel')}</span><select value={category} onChange={event => setCategory(event.target.value as FeedbackCategory)}>{categories.map(option => <option key={option.value} value={option.value}>{tr(option.label)}</option>)}</select></label>
+        <label className="field"><span>{tr('comments')}<em>*</em></span><textarea required value={comments} placeholder={tr('commentsPlaceholder')} onChange={event => setComments(event.target.value)} rows={5} /></label>
+        <button className="button button-primary" type="submit"><MessageSquare size={16} /> {tr('submitFeedback')}</button>
+      </form>
+    </section>
+    <section className="panel recent-feedback-panel">
+      <div className="panel-heading"><div><h2>{tr('recentFeedback')}</h2><p>{feedback.length} · {tr('averageRating')}: {average.toFixed(1)}/5</p></div></div>
+      {feedback.length ? <div className="recent-feedback-list">{feedback.slice(0, 10).map(item => <article className="feedback-entry" key={item.id}><div className="feedback-entry-heading"><strong>{item.vendorName || tr('vendorName')}</strong><time>{tr('submittedOn')} · {new Date(item.createdAt).toLocaleDateString(locale)}</time></div><div className="feedback-entry-meta"><span>{item.businessType ? tr(businessTypes.find(type => type.value === item.businessType)?.label ?? 'other') : tr('other')}</span><span>{categoryLabel(item.category)}</span><span className="feedback-entry-rating">{'★'.repeat(item.rating)}{'☆'.repeat(5 - item.rating)} {item.rating}/5</span></div><p>{item.comments}</p></article>)}</div> : <div className="feedback-empty">{tr('noFeedback')}</div>}
+    </section>
+  </div>
+}
+
 function Modal({ title, subtitle, close, children }: { title: string; subtitle: string; close: () => void; children: React.ReactNode }) { return <div className="modal-backdrop"><div className="modal"><button className="modal-close" onClick={close}><X size={19} /></button><div className="modal-heading"><h2>{title}</h2><p>{subtitle}</p></div>{children}</div></div> }
-function LoanModal({ close, save }: { close: () => void; save: (item: Loan) => void }) {
+function LoanModal({ close, save, lang }: { close: () => void; save: (item: Loan) => void; lang: Language }) {
+  const tr = (key: TranslationKey) => translate(lang, key)
   const [form, setForm] = useState({ loanId: '', lender: '', principal: '', interest: '0', start: iso(today), due: dayOffset(30), frequency: 'Monthly', duration: '12', notes: '' })
   const update = (key: string, value: string) => setForm({ ...form, [key]: value })
   const principal = Number(form.principal) || 0
@@ -316,17 +474,17 @@ function LoanModal({ close, save }: { close: () => void; save: (item: Loan) => v
     if (principal <= 0 || interestRate < 0 || Number(form.duration) <= 0 || !form.start || !form.due) return
     save({ id: crypto.randomUUID(), loanId: form.loanId || `LN-${Date.now().toString().slice(-4)}`, lender: form.lender, principal, interest: interestRate, total, start: form.start, due: form.due, frequency: form.frequency, duration: Number(form.duration), status: 'active', notes: form.notes })
   }
-  return <Modal title="Add a new loan" subtitle="Interest and total repayment are calculated automatically from the principal." close={close}><form onSubmit={submit}><div className="form-grid">
-    <Field label="Loan ID" value={form.loanId} onChange={v => update('loanId', v)} required={false} />
-    <Field label="Lender name" value={form.lender} onChange={v => update('lender', v)} />
-    <Field label="Principal amount" value={form.principal} onChange={v => update('principal', v)} type="number" />
-    <Field label="Interest rate (%)" value={form.interest} onChange={v => update('interest', v)} type="number" />
-    <Field label="Interest amount" value={interestAmount.toFixed(2)} onChange={() => undefined} readOnly />
-    <Field label="Total repayment amount" value={total.toFixed(2)} onChange={() => undefined} readOnly />
-    <Field label="Duration (months)" value={form.duration} onChange={v => update('duration', v)} type="number" />
-    <Field label="Start date" value={form.start} onChange={v => update('start', v)} type="date" />
-    <Field label="First due date" value={form.due} onChange={v => update('due', v)} type="date" />
-  </div><label className="field"><span>Repayment frequency</span><select value={form.frequency} onChange={e => update('frequency', e.target.value)}><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label><label className="field"><span>Notes</span><textarea value={form.notes} onChange={e => update('notes', e.target.value)} /></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={close}>Cancel</button><button className="button button-primary">Add loan</button></div></form></Modal>
+  return <Modal title={tr('addLoan')} subtitle={`${tr('interestAmount')} and ${tr('totalRepayment').toLowerCase()} are calculated automatically from the ${tr('principal').toLowerCase()}.`} close={close}><form onSubmit={submit}><div className="form-grid">
+    <Field label={tr('loanId')} value={form.loanId} onChange={v => update('loanId', v)} required={false} />
+    <Field label={tr('lenderName')} value={form.lender} onChange={v => update('lender', v)} />
+    <Field label={tr('principal')} value={form.principal} onChange={v => update('principal', v)} type="number" />
+    <Field label={`${tr('interestRate')} (%)`} value={form.interest} onChange={v => update('interest', v)} type="number" />
+    <Field label={tr('interestAmount')} value={interestAmount.toFixed(2)} onChange={() => undefined} readOnly />
+    <Field label={tr('totalRepayment')} value={total.toFixed(2)} onChange={() => undefined} readOnly />
+    <Field label={tr('durationMonths')} value={form.duration} onChange={v => update('duration', v)} type="number" />
+    <Field label={tr('startDate')} value={form.start} onChange={v => update('start', v)} type="date" />
+    <Field label={tr('firstDueDate')} value={form.due} onChange={v => update('due', v)} type="date" />
+  </div><label className="field"><span>{tr('repaymentFrequency')}</span><select value={form.frequency} onChange={e => update('frequency', e.target.value)}><option>Daily</option><option>Weekly</option><option>Monthly</option></select></label><label className="field"><span>{tr('notes')}</span><textarea value={form.notes} onChange={e => update('notes', e.target.value)} /></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={close}>{tr('cancel')}</button><button className="button button-primary">{tr('saveLoan')}</button></div></form></Modal>
 }
-function RepaymentModal({ data, close, save }: { data: Data; close: () => void; save: (item: Repayment) => void }) { const [form, setForm] = useState({ loanId: data.loans[0]?.id ?? '', amount: '', date: iso(today), method: 'UPI' as PaymentMethod, reference: '', notes: '' }); const submit = (e: React.FormEvent) => { e.preventDefault(); const loan = data.loans.find(l => l.id === form.loanId), amount = Number(form.amount); if (!loan || effectiveLoanStatus(loan, data.repayments) === 'completed' || amount <= 0 || amount > loanOutstanding(loan, data.repayments) || !form.date) return; save({ ...form, id: crypto.randomUUID(), amount }) }; return <Modal title="Record a repayment" subtitle="Log a payment against one of your active loans." close={close}><form onSubmit={submit}><label className="field"><span>Loan<em>*</em></span><select value={form.loanId} onChange={e => setForm({ ...form, loanId: e.target.value })}>{data.loans.filter(l => effectiveLoanStatus(l, data.repayments) !== 'completed').map(l => <option key={l.id} value={l.id}>{l.loanId} · {money(loanOutstanding(l, data.repayments))} outstanding</option>)}</select></label><div className="form-grid"><Field label="Amount" value={form.amount} onChange={v => setForm({ ...form, amount: v })} type="number" /><Field label="Payment date" value={form.date} onChange={v => setForm({ ...form, date: v })} type="date" /><Field label="Reference ID" value={form.reference} onChange={v => setForm({ ...form, reference: v })} required={false} /></div><label className="field"><span>Payment method</span><select value={form.method} onChange={e => setForm({ ...form, method: e.target.value as PaymentMethod })}>{['Cash', 'UPI', 'Bank Transfer', 'Other'].map(x => <option key={x}>{x}</option>)}</select></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={close}>Cancel</button><button className="button button-primary">Save repayment</button></div></form></Modal> }
-function SaleModal({ close, save }: { close: () => void; save: (item: Sale) => void }) { const [form, setForm] = useState({ date: iso(today), category: 'Fruits', amount: '', customers: '', method: 'UPI' as PaymentMethod, expenses: '0', notes: '' }); const submit = (e: React.FormEvent) => { e.preventDefault(); const amount = Number(form.amount), customers = Number(form.customers), expenses = Number(form.expenses); if (amount <= 0 || customers <= 0 || expenses < 0 || !form.date || !form.category.trim()) return; save({ ...form, id: crypto.randomUUID(), amount, expenses, customers }) }; return <Modal title="Record a sale" subtitle="Enter the sale amount per customer. Gross sales are calculated as amount × customers, then expenses are deducted." close={close}><form onSubmit={submit}><div className="form-grid"><Field label="Date" value={form.date} onChange={v => setForm({ ...form, date: v })} type="date" /><Field label="Category" value={form.category} onChange={v => setForm({ ...form, category: v })} /><Field label="Amount per customer" value={form.amount} onChange={v => setForm({ ...form, amount: v })} type="number" /><Field label="Number of customers" value={form.customers} onChange={v => setForm({ ...form, customers: v })} type="number" /><Field label="Expenses" value={form.expenses} onChange={v => setForm({ ...form, expenses: v })} type="number" /></div><label className="field"><span>Payment method</span><select value={form.method} onChange={e => setForm({ ...form, method: e.target.value as PaymentMethod })}>{['Cash', 'UPI', 'Card', 'Bank Transfer', 'Other'].map(x => <option key={x}>{x}</option>)}</select></label><label className="field"><span>Notes</span><textarea value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} /></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={close}>Cancel</button><button className="button button-primary">Record sale</button></div></form></Modal> }
+function RepaymentModal({ data, close, save, lang }: { data: Data; close: () => void; save: (item: Repayment) => void; lang: Language }) { const tr = (key: TranslationKey) => translate(lang, key); const [form, setForm] = useState({ loanId: data.loans[0]?.id ?? '', amount: '', date: iso(today), method: 'UPI' as PaymentMethod, reference: '', notes: '' }); const submit = (e: React.FormEvent) => { e.preventDefault(); const loan = data.loans.find(l => l.id === form.loanId), amount = Number(form.amount); if (!loan || effectiveLoanStatus(loan, data.repayments) === 'completed' || amount <= 0 || amount > loanOutstanding(loan, data.repayments) || !form.date) return; save({ ...form, id: crypto.randomUUID(), amount }) }; return <Modal title={tr('recordRepayment')} subtitle={`${tr('recordRepayment')} ${tr('loan').toLowerCase()}.`} close={close}><form onSubmit={submit}><label className="field"><span>{tr('loan')}<em>*</em></span><select value={form.loanId} onChange={e => setForm({ ...form, loanId: e.target.value })}>{data.loans.filter(l => effectiveLoanStatus(l, data.repayments) !== 'completed').map(l => <option key={l.id} value={l.id}>{l.loanId} · {money(loanOutstanding(l, data.repayments))} {tr('outstandingBalance').toLowerCase()}</option>)}</select></label><div className="form-grid"><Field label={tr('amount')} value={form.amount} onChange={v => setForm({ ...form, amount: v })} type="number" /><Field label={tr('paymentDate')} value={form.date} onChange={v => setForm({ ...form, date: v })} type="date" /><Field label={tr('referenceId')} value={form.reference} onChange={v => setForm({ ...form, reference: v })} required={false} /></div><label className="field"><span>{tr('paymentMethod')}</span><select value={form.method} onChange={e => setForm({ ...form, method: e.target.value as PaymentMethod })}>{['Cash', 'UPI', 'Bank Transfer', 'Other'].map(x => <option key={x}>{x}</option>)}</select></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={close}>{tr('cancel')}</button><button className="button button-primary">{tr('saveRepayment')}</button></div></form></Modal> }
+function SaleModal({ close, save, lang }: { close: () => void; save: (item: Sale) => void; lang: Language }) { const tr = (key: TranslationKey) => translate(lang, key); const [form, setForm] = useState({ date: iso(today), category: 'Fruits', amount: '', customers: '', method: 'UPI' as PaymentMethod, expenses: '0', notes: '' }); const submit = (e: React.FormEvent) => { e.preventDefault(); const amount = Number(form.amount), customers = Number(form.customers), expenses = Number(form.expenses); if (amount <= 0 || customers <= 0 || expenses < 0 || !form.date || !form.category.trim()) return; save({ ...form, id: crypto.randomUUID(), amount, expenses, customers }) }; return <Modal title={tr('recordSale')} subtitle={`${tr('salePerCustomer')}; ${tr('grossSales')} = amount × ${tr('customerCount').toLowerCase()}; ${tr('expenses').toLowerCase()} are deducted.`} close={close}><form onSubmit={submit}><div className="form-grid"><Field label={tr('startDate')} value={form.date} onChange={v => setForm({ ...form, date: v })} type="date" /><Field label={tr('category')} value={form.category} onChange={v => setForm({ ...form, category: v })} /><Field label={tr('salePerCustomer')} value={form.amount} onChange={v => setForm({ ...form, amount: v })} type="number" /><Field label={tr('customerCount')} value={form.customers} onChange={v => setForm({ ...form, customers: v })} type="number" /><Field label={tr('expenses')} value={form.expenses} onChange={v => setForm({ ...form, expenses: v })} type="number" /></div><label className="field"><span>{tr('paymentMethod')}</span><select value={form.method} onChange={e => setForm({ ...form, method: e.target.value as PaymentMethod })}>{['Cash', 'UPI', 'Card', 'Bank Transfer', 'Other'].map(x => <option key={x}>{x}</option>)}</select></label><label className="field"><span>{tr('notes')}</span><textarea value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} /></label><div className="modal-actions"><button type="button" className="button button-secondary" onClick={close}>{tr('cancel')}</button><button className="button button-primary">{tr('saveSale')}</button></div></form></Modal> }
